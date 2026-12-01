@@ -45,7 +45,7 @@ test("renders escaped Markdown headings, lists, code, links, and tables into Gra
 
   const parts = renderMarkdownToTeamsHtmlParts(md, 18000);
   assert.equal(parts.length, 1);
-  assert.match(parts[0], /<h3>Weekly Report<\/h3>/);
+  assert.match(parts[0], /<h1>Weekly Report<\/h1>/);
   assert.match(parts[0], /<table><thead><tr><th>Node<\/th><th>Status<\/th><\/tr><\/thead>/);
   assert.match(parts[0], /<td>gpu-01<\/td><td>Ready<\/td>/);
   assert.match(parts[0], /<a href="https:\/\/grafana\.example\/d\/abc">Dashboard<\/a>/);

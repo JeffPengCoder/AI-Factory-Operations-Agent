@@ -113,16 +113,17 @@ export function renderMarkdownToTeamsHtmlParts(markdown: string, maxBytes = 1800
       continue;
     }
 
-    // Heading (# .. ####) or standalone bracket section title (e.g. 【集群健康】)
+    // Heading (# -> h1, ## -> h2, ###/####/【...】 -> h3; avoid h4 which Teams renders smaller than body text)
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
     if (heading) {
-      const tag = heading[1].length <= 2 ? "h3" : "h4";
+      const level = heading[1].length;
+      const tag = level === 1 ? "h1" : level === 2 ? "h2" : "h3";
       blocks.push(`<${tag}>${renderInline(heading[2])}</${tag}>`);
       i++;
       continue;
     }
     if (/^【[^】]{1,40}】$/.test(trimmed)) {
-      blocks.push(`<h4>${escapeHtml(trimmed)}</h4>`);
+      blocks.push(`<h3>${escapeHtml(trimmed)}</h3>`);
       i++;
       continue;
     }

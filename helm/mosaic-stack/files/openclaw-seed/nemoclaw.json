@@ -159,8 +159,9 @@
     "servers": {{ $managedMcpServers | toJson }}
   },
   {{- end }}
-  {{- if or .Values.openclaw.slack.enabled .Values.openclaw.msteams.install .Values.openclaw.msteams.enabled }}
+  {{- if or .Values.openclaw.slack.enabled .Values.openclaw.msteams.install .Values.openclaw.msteams.enabled .Values.openclaw.msteamsGraph.enabled }}
   "channels": {
+    {{- $hasPrevChannel := false -}}
     {{- if or .Values.openclaw.msteams.install .Values.openclaw.msteams.enabled }}
     "msteams": {
       "enabled": {{ .Values.openclaw.msteams.enabled }},
@@ -179,9 +180,27 @@
       {{- end }}
       "teams": {{ .Values.openclaw.msteams.teams | toJson }},
       "webhook": { "port": 3978, "path": "/api/messages" }
-    }{{- if .Values.openclaw.slack.enabled }},{{- end }}
+    }
+    {{- $hasPrevChannel = true -}}
+    {{- end }}
+    {{- if .Values.openclaw.msteamsGraph.enabled }}
+    {{- if $hasPrevChannel }},{{- end }}
+    "msteams-graph": {
+      "enabled": true,
+      {{- with .Values.openclaw.msteamsGraph.defaultAccount }}
+      "defaultAccount": {{ . | quote }},
+      {{- end }}
+      "senderId": {{ .Values.openclaw.msteamsGraph.senderId | quote }},
+      "senderUpn": {{ .Values.openclaw.msteamsGraph.senderUpn | quote }},
+      "pollSeconds": {{ .Values.openclaw.msteamsGraph.pollSeconds }},
+      "publicUrlRewriteFrom": {{ .Values.openclaw.msteamsGraph.publicUrlRewriteFrom | toJson }},
+      "publicUrlRewriteTo": {{ .Values.openclaw.msteamsGraph.publicUrlRewriteTo | quote }},
+      "accounts": {{ .Values.openclaw.msteamsGraph.accounts | toJson }}
+    }
+    {{- $hasPrevChannel = true -}}
     {{- end }}
     {{- if .Values.openclaw.slack.enabled }}
+    {{- if $hasPrevChannel }},{{- end }}
     "slack": {
       "enabled": true,
       "mode": "socket",
@@ -271,7 +290,8 @@
       "remote-ssh",
       "slurm",
       "llm"{{- if or .Values.openclaw.msteams.install .Values.openclaw.msteams.enabled }},
-      "msteams"{{- end }}{{- if .Values.openclaw.slack.enabled }},
+      "msteams"{{- end }}{{- if .Values.openclaw.msteamsGraph.enabled }},
+      "msteams-graph"{{- end }}{{- if .Values.openclaw.slack.enabled }},
       "slack"{{- end }}{{- if .Values.modules.webSearch.enabled }},
       {{ .Values.modules.webSearch.provider | quote }}{{- end }}
     ],
@@ -309,6 +329,9 @@
         "enabled": true
       }{{- if or .Values.openclaw.msteams.install .Values.openclaw.msteams.enabled }},
       "msteams": {
+        "enabled": true
+      }{{- end }}{{- if .Values.openclaw.msteamsGraph.enabled }},
+      "msteams-graph": {
         "enabled": true
       }{{- end }}{{- if .Values.openclaw.slack.enabled }},
       "slack": {

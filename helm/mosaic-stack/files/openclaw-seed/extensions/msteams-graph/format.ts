@@ -113,11 +113,28 @@ export function renderMarkdownToTeamsHtmlParts(markdown: string, maxBytes = 1800
       continue;
     }
 
-    // Heading
+    // Heading (# .. ####) or standalone bracket section title (e.g. 【集群健康】)
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
     if (heading) {
-      blocks.push(`<p><strong>${renderInline(heading[2])}</strong></p>`);
+      const tag = heading[1].length <= 2 ? "h3" : "h4";
+      blocks.push(`<${tag}>${renderInline(heading[2])}</${tag}>`);
       i++;
+      continue;
+    }
+    if (/^【[^】]{1,40}】$/.test(trimmed)) {
+      blocks.push(`<h4>${escapeHtml(trimmed)}</h4>`);
+      i++;
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(trimmed)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoteLines.push(renderInline(lines[i].trim().replace(/^>\s?/, "")));
+        i++;
+      }
+      blocks.push(`<blockquote>${quoteLines.join("<br/>")}</blockquote>`);
       continue;
     }
 
@@ -158,6 +175,8 @@ export function renderMarkdownToTeamsHtmlParts(markdown: string, maxBytes = 1800
       lines[i].trim() &&
       !lines[i].trim().startsWith("```") &&
       !/^#{1,4}\s+/.test(lines[i]) &&
+      !/^【[^】]{1,40}】$/.test(lines[i].trim()) &&
+      !/^>\s?/.test(lines[i].trim()) &&
       !/^\s*[-*•]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&
       !/^-{3,}$/.test(lines[i].trim()) &&

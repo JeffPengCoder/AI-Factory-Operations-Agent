@@ -394,9 +394,29 @@ helm upgrade aifoa "$MOSAIC_CHART" \
 
 ### Microsoft Teams
 
-Teams is optional and uses OpenClaw's native `msteams` plugin, pinned to the
-chart's OpenClaw release. It supports direct messages, group chats, channel
-mentions, and proactive messages with alert explanations.
+Teams is optional and supports two native OpenClaw channel paths:
+
+1. **Bot Framework (`openclaw.msteams`)**: Uses OpenClaw's built-in `msteams` plugin (pinned to the chart's OpenClaw release) when the tenant permits Azure Bot registration and an HTTPS callback ingress.
+2. **Delegated Graph Polling (`openclaw.msteamsGraph`)**: Uses the chart's native OpenClaw `msteams-graph` channel plugin (`extensions/msteams-graph/`) for tenants where Azure Bot registration or public inbound callbacks are restricted. It polls Microsoft Graph purely outbound for allowlisted 1:1 DMs and group chats, renders Markdown (including tables) as escaped HTML, and integrates directly with OpenClaw's native `cron` announce delivery and `message` routing without deploying external bridge Pods. Use `utils/teams_graph_probe` to discover and verify chat IDs and member GUIDs before enabling:
+
+```yaml
+openclaw:
+  msteamsGraph:
+    enabled: true
+    existingSecret: mosaic-teams-graph
+    credentialsKey: credentials.json
+    defaultAccount: group
+    senderId: "<service-account-entra-guid>"
+    senderUpn: "svc-mosaic@example.com"
+    accounts:
+      group:
+        chatId: "19:<group-chat-id>@thread.v2"
+        chatType: group
+        allowedUserIds:
+          - "<operator-entra-guid>"
+        requireMention: true
+        allowQuotedReplies: true
+```
 
 Installing AI Factory Operations Agent does not register a bot in a customer's
 Microsoft tenant or enable Teams messaging. The tenant owner must permit the

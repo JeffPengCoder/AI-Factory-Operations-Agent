@@ -183,7 +183,7 @@ export default definePluginEntry({
             minItems: 1,
             maxItems: 64,
             items: { type: "string" },
-            description: "kubectl arguments beginning with a supported read command.",
+            description: "Separate argv items starting with a supported read command. Omit kubectl, shell syntax and credential overrides. Do not fetch Secrets. Scope reads to the registered cluster and requested resources.",
           },
         },
       },

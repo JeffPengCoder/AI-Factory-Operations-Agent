@@ -137,11 +137,28 @@ async function query(baseUrl: string, promql: string, time?: string, maxSeries =
   return compactResult(payload, maxSeries, 1);
 }
 
+const rangeBounds = {
+  rangeMinutes: { minimum: 1, maximum: 10080, default: 60 },
+  stepSeconds: { minimum: 5, maximum: 3600, default: 60 },
+  maxSeries: { minimum: 1, maximum: 200, default: 20 },
+  maxPoints: { minimum: 10, maximum: 2000, default: 240 },
+};
+
+function rangeParam(params: Record<string, unknown>, name: keyof typeof rangeBounds) {
+  const value = params[name];
+  const bounds = rangeBounds[name];
+  if (value === undefined) return bounds.default;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < bounds.minimum || value > bounds.maximum) {
+    throw new Error(`${name} must be a number from ${bounds.minimum} to ${bounds.maximum}.`);
+  }
+  return value;
+}
+
 async function queryRange(baseUrl: string, promql: string, rawParams: Record<string, unknown>) {
-  const rangeMinutes = boundedNumber(rawParams.rangeMinutes, 60, 1, 10080);
-  const stepSeconds = boundedNumber(rawParams.stepSeconds, 60, 5, 3600);
-  const maxSeries = Math.trunc(boundedNumber(rawParams.maxSeries, 20, 1, 200));
-  const maxPoints = Math.trunc(boundedNumber(rawParams.maxPoints, 240, 10, 2000));
+  const rangeMinutes = rangeParam(rawParams, "rangeMinutes");
+  const stepSeconds = rangeParam(rawParams, "stepSeconds");
+  const maxSeries = Math.trunc(rangeParam(rawParams, "maxSeries"));
+  const maxPoints = Math.trunc(rangeParam(rawParams, "maxPoints"));
   const endParam = stringParam(rawParams.end);
   const startParam = stringParam(rawParams.start);
   const end = endParam ? Math.floor(new Date(endParam).getTime() / 1000) : unixSeconds(new Date());
@@ -254,13 +271,13 @@ export default definePluginEntry({
         additionalProperties: false,
         required: ["query"],
         properties: {
-          query: { type: "string", description: "PromQL or MetricsQL range query supported by the configured backend." },
-          rangeMinutes: { type: "number", description: "Lookback window in minutes. Default 60." },
-          stepSeconds: { type: "number", description: "Prometheus step in seconds. Default 60." },
+          query: { type: "string", description: "Scope PromQL or MetricsQL to the affected entity and incident interval. Verify labels and sample times before claiming onset." },
+          rangeMinutes: { type: "number", ...rangeBounds.rangeMinutes, description: "Lookback window in minutes when start is omitted." },
+          stepSeconds: { type: "number", ...rangeBounds.stepSeconds, description: "Prometheus step in seconds." },
           start: { type: "string", description: "Optional explicit start time." },
           end: { type: "string", description: "Optional explicit end time." },
-          maxSeries: { type: "number", description: "Maximum returned series." },
-          maxPoints: { type: "number", description: "Maximum returned points per series after downsampling." },
+          maxSeries: { type: "number", ...rangeBounds.maxSeries, description: "Maximum returned series." },
+          maxPoints: { type: "number", ...rangeBounds.maxPoints, description: "Maximum returned points per series after downsampling." },
         },
       },
       async execute(_toolCallId: string, rawParams: Record<string, unknown>) {

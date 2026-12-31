@@ -101,14 +101,14 @@ export default definePluginEntry({
           host: {
             type: "string",
             enum: settings.hosts.map((host) => host.alias),
-            description: "Configured remote host alias.",
+            description: "Choose the registered alias for the affected host only. In View use only allowlisted read-only diagnostics.",
           },
           argv: {
             type: "array",
             minItems: 1,
             maxItems: 64,
             items: { type: "string", minLength: 1, maxLength: 1024 },
-            description: "Exact remote program and arguments. Do not include ssh or connection options.",
+            description: "Exact remote program and arguments. Omit ssh and connection options. View accepts only allowlisted forms without spaces inside arguments. For example, nvidia-smi -q is allowed but -d is not. Automated sessions cannot run remote SSH.",
           },
         },
       },

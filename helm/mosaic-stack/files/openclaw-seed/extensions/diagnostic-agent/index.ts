@@ -5,7 +5,6 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 const DEFAULT_BASE_URL = "http://diagnostic-agent";
 const DEFAULT_TIMEOUT_MS = 1_800_000;
-const DEFAULT_DGX_BASEBOARD = "Blackwell-HGX-8-GPU";
 const MAX_EVENT_CHARS = 4000;
 
 type DiagnosticConfig = {
@@ -187,17 +186,26 @@ function inferRecentSessionKey() {
   return "";
 }
 
-function normalizeDutId(value: unknown) {
-  if (typeof value !== "string") {
-    return value;
-  }
+function normalizeDutId(value: string) {
   return value.trim().replace(/^dgx[\s_-]*(\d+)$/i, (_match, id) => `dgx-${id.padStart(2, "0")}`);
 }
 
-function applyDutDefaults(dut: Record<string, unknown>) {
-  dut.id = normalizeDutId(dut.id);
-  if (!stringParam(dut.baseboard) && typeof dut.id === "string" && /^dgx-\d+$/i.test(dut.id)) {
-    dut.baseboard = DEFAULT_DGX_BASEBOARD;
+function validateDutBoard(dut: Record<string, unknown>) {
+  for (const key of ["platform", "baseboard"]) {
+    if (Object.hasOwn(dut, key) && !stringParam(dut[key])) {
+      throw new Error(`Omit dut.${key} when unknown. If provided, use a non-empty string.`);
+    }
+  }
+  // Only compare known contradictory families. Catalog validation remains server-side.
+  const normalized = (value: unknown) => (stringParam(value) || "").toUpperCase().replace(/[\s_-]+/g, "");
+  const platform = normalized(dut.platform);
+  const board = normalized(dut.baseboard);
+  const nvl = (v: string) => /^(?:DGX)?(GB[23]00)NVL(?:\d+)?$/.exec(v)?.[1];
+  const p = nvl(platform);
+  const b = nvl(board);
+  const hgx = (v: string) => /^(?:(?:DGX|HGX)?B200|BLACKWELLHGX8GPU)$/.test(v);
+  if ((p && (hgx(board) || (b && p !== b))) || (b && hgx(platform))) {
+    throw new Error("Board and platform conflict. No collection started. Verify the catalog board for this host before submission.");
   }
 }
 
@@ -377,7 +385,7 @@ export default definePluginEntry({
       name: "hardware_analyze_dut",
       label: "NVDebug Analyze DUT",
       description:
-        "Start a fresh, long-running NVDebug hardware collection. Before asking for approval, say exactly: 'A fresh NVDebug collection can take 5-30 minutes. Do you want me to start it?' Wait for the next user reply. Interpret an ordinary affirmative response in conversation, then invoke this tool without encoding the user's wording into its arguments. Never demand a formal phrase. For generic hardware questions, use hardware_triage_list first.",
+        "For ordinary investigations check hardware_triage_list first and locate the node with permitted read-only tools. Never use bcm_* for prerequisite lookup. Before fresh collection ask exactly: 'A fresh NVDebug collection can take 5–30 minutes. Do you want me to start it?' Wait for the next user reply. An ordinary affirmative for that host suffices. Call only this tool, once, then return the queued triage ID or error.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -386,7 +394,13 @@ export default definePluginEntry({
           dut: {
             type: "object",
             additionalProperties: true,
-            description: "DUTInfo-style object. Provide the hostname as id; the Hardware Agent resolves BMC details and credentials.",
+            required: ["id"],
+            description: "Provide the target hostname. The Hardware Agent resolves BMC details and credentials.",
+            properties: {
+              id: { type: "string", minLength: 1, pattern: "\\S", description: "Registered hostname of this node." },
+              platform: { type: "string", minLength: 1, pattern: "\\S", description: "Preserve the supplied platform. Omit if unknown." },
+              baseboard: { type: "string", minLength: 1, pattern: "\\S", description: "Verified NVDebug catalog board for this host. Never infer from hostname. Omit if unknown." },
+            },
           },
           event_text: {
             type: "string",
@@ -403,12 +417,13 @@ export default definePluginEntry({
         },
       },
       async execute(toolCallId: string, rawParams: Record<string, unknown>) {
-        const dut = objectParam(rawParams.dut);
-        if (!dut) {
-          throw new Error("dut is required");
+        const supplied = objectParam(rawParams.dut);
+        if (!supplied || !stringParam(supplied.id)) {
+          throw new Error("dut.id must be a non-empty hostname.");
         }
-        applyDutDefaults(dut);
-        const displayDutId = typeof dut.id === "string" ? dut.id : "DUT";
+        validateDutBoard(supplied);
+        const displayDutId = normalizeDutId(stringParam(supplied.id));
+        const dut = { ...supplied, id: displayDutId };
         const eventText = stringParam(rawParams.event_text) ||
           `General hardware health collection requested for ${displayDutId}; no specific fault signature supplied.`;
         const body: Record<string, unknown> = {

@@ -142,6 +142,13 @@ test("separates sandbox execution from external tool permissions", () => {
   ]) assert.equal(toolRequiresEdit("exec", params), false);
   assert.equal(toolRequiresEdit("run_remote_ssh", { host: "node-1", argv: ["ipmitool", "mc", "info"] }), false);
   assert.equal(toolRequiresEdit("run_remote_ssh", { host: "node-1", argv: ["reboot"] }), true);
+  assert.equal(toolRequiresEdit("run_remote_ssh", { host: "node-1", argv: ["nvidia-smi", "-q"] }), false);
+  assert.equal(toolRequiresEdit("run_remote_ssh", {
+    host: "node-1", argv: ["nvidia-smi", "-q", "-d", "CLOCK,PERFORMANCE,TEMPERATURE"],
+  }), true);
+  assert.equal(toolRequiresEdit("run_remote_ssh", {
+    host: "node-1", argv: ["journalctl", "--no-pager", "--since=2025-06-01 00:00:00", "--until=2025-06-01 00:15:00", "-k"],
+  }), true);
 });
 
 test("applies explicit per-server MCP tool access without trusting unknown servers", () => {

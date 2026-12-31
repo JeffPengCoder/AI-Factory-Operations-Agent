@@ -21,6 +21,24 @@ function tools(base) {
   return registered;
 }
 
+test("range queries reject arguments outside the advertised bounds before accessing metrics", async t => {
+  const registered = {};
+  plugin.register({
+    pluginConfig: { grafanaEnabled: false, prometheusUrl: "https://metrics.invalid" },
+    registerTool(tool) { registered[tool.name] = tool; },
+  });
+  const blocked = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  const tool = registered.observability_range_query;
+  for (const key of ["rangeMinutes", "stepSeconds", "maxSeries", "maxPoints"]) {
+    const { minimum, maximum } = tool.parameters.properties[key];
+    assert.ok(maximum > minimum);
+    for (const value of [minimum - 1, maximum + 1, "10"]) {
+      await assert.rejects(tool.execute("test", { query: "up", [key]: value }), new RegExp(key));
+    }
+  }
+  assert.equal(blocked.mock.callCount(), 0);
+});
+
 for (const prefix of ['', '/select/23/prometheus']) {
   test(`metrics discovery and queries preserve the configured API prefix (${prefix || 'root'})`, async t => {
     const requests = [];

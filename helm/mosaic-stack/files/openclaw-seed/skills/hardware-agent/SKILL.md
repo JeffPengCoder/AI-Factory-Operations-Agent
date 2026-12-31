@@ -1,6 +1,6 @@
 ---
 name: hardware-agent
-description: "Triage hardware faults on NVIDIA GPU compute nodes through the Hardware Agent. Starting a triage is read-only log collection and hardware_analyze_dut is available in View mode; never require Edit or Auto. Before asking to start any fresh NVDebug collection, you MUST say: 'A fresh NVDebug collection can take 5-30 minutes. Do you want me to start it?' Stop and wait for the next user response. An ordinary affirmative such as yes, let's go, do it, or proceed is sufficient; start immediately without demanding formal confirmation or asking twice. Use recent Hardware Agent triages for quick answers when possible. The backend owns DUT lookup and credentials; do not prompt for BMC credentials. Not for ML training, CI, or unrelated application errors."
+description: "Triage NVIDIA node hardware symptoms and existing tickets. Collection is read-only and allowed in View. For fresh collection ask exactly: 'A fresh NVDebug collection can take 5–30 minutes. Do you want me to start it?' Wait for the next user reply."
 metadata:
   {
     "openclaw":
@@ -58,19 +58,26 @@ turn as the disclosure. Wait for the user's next response.
 ## Collection confirmation
 
 After the mandatory duration disclosure, the user's next ordinary affirmative
-response is sufficient, including `yes`, `yeah, I want to do the collection`,
-`let's go for dgx-07`, `let's do it`, or `proceed`. Start the collection
+response for the same target is sufficient, including `yes`, `yeah, I want to do the collection`,
+`let's do it` or `proceed`. Start the collection
 immediately. Do not demand a formal confirmation phrase, repeat the question,
 or expose the tool schema. Interpret the user's response in conversation and
 invoke the tool without encoding their wording into its arguments.
 
-For a quick response, call `hardware_triage_list` first. If a completed triage
+## Before collection
+
+For an explicit new ticket on an identified host, give the mandatory disclosure
+and wait. For an ordinary investigation, call `hardware_triage_list` first. If a completed triage
 matches the DUT and fault and its summary contains a root cause, answer from that
 summary and include the triage id. Use `hardware_triage_status` for an active
 triage and `hardware_triage_report` only when the user asks for detailed
 evidence or the summary is insufficient. These tools do not start a collection.
-If no relevant triage exists, use the exact mandatory duration disclosure and
-stop until the user answers.
+An empty list does not end an investigation. When the target or symptom is unclear,
+use permitted read-only checks such as `run_kubectl`, `observability_*` queries or
+allowlisted `run_remote_ssh` diagnostics on registered hosts. Check applicable
+registered skills before each new plugin family. Establish the node, time and symptom.
+If the scope is still ambiguous, ask for clarification. Offer fresh collection
+only if needed. Respect a refusal and explain what the existing evidence supports.
 
 ## Invocation
 
@@ -85,10 +92,8 @@ Preferred path: use the OpenClaw `hardware_analyze_dut` tool. It submits to
 subagent card in the UI. The Hardware Agent backend owns NVDebug collection,
 collection validation, retry policy, RCA generation, and completion notification.
 
-After the user confirms a fresh collection, use only `hardware_analyze_dut`
-for the turn. Do not call Base Command Manager, Kubernetes, Prometheus, Grafana, DCGM,
-observability, or other tools before or after the NVDebug RCA unless the user
-asks for those follow-up checks in a separate message.
+After the user confirms the same scope, use only `hardware_analyze_dut` in the
+submission turn. Do not run any other tools during that turn.
 
 For a fresh RCA, call `hardware_analyze_dut` once and return the queued triage id. Do not
 call `bcm_*`, `bcm_execute_cmsh`, or other Base Command Manager tools for prerequisite lookup:
@@ -101,14 +106,9 @@ user requests a general collection for a node, omit `event_text`; the tool will
 submit a general hardware-health event. Do not ask for a fault signature unless
 the user indicated that one exists but did not include it.
 
-For DGX/HGX B200 hosts, pass `dut.baseboard:
-"Blackwell-HGX-8-GPU"` unless the user or prior tool output gives a more
-specific supported baseboard. This avoids an unclassified full collection.
-
-Short operator prompts should still route here. First search recent triages. If
-none match, ask for confirmation before collecting. Normalize the DUT hostname
-when the cluster naming pattern makes it clear. Do not ask for BMC credentials;
-the Hardware Agent resolves the target.
+Keep the supplied platform in `dut.platform`. Include `dut.baseboard` only
+when the catalog board is known for the target. Never derive a board from
+the hostname. The Hardware Agent resolves the target and credentials.
 
 Pass `ai_factory_operations_agent_chat_session_key` when the current chat session key was explicitly
 supplied so the Hardware Agent backend can stream NVDebug collection activity
@@ -138,8 +138,7 @@ Tool payload shape:
 ```json
 {
   "dut": {
-    "id": "dgx-01",
-    "baseboard": "Blackwell-HGX-8-GPU"
+    "id": "worker-01"
   },
   "event_text": "NVRM: Xid (PCI:0000:c1:00): 149 NETIR_LINK_EVT",
   "ai_factory_operations_agent_chat_session_key": "agent:default:session-..."
@@ -162,15 +161,14 @@ Payload:
 ```json
 {
   "dut": {
-    "id": "dgx-01",
-    "baseboard": "Blackwell-HGX-8-GPU"
+    "id": "worker-01"
   },
   "event_text": "NVRM: Xid (PCI:0000:c1:00): 149 NETIR_LINK_EVT"
 }
 ```
 
 - `dut.id` is the hostname as known to Base Command Manager.
-- `dut.baseboard` should use the nvdebug catalog baseboard name. For DGX/HGX B200 systems, use `Blackwell-HGX-8-GPU` rather than the informal shorthand `HGX B200`.
+- `dut.platform` and `dut.baseboard` are optional. Verify each independently or omit it.
 - `dut.bmc.ip` is optional; normally omit it so the Hardware Agent resolves the target.
 - `event_text` is the dmesg/fault line or a free-text description.
 
